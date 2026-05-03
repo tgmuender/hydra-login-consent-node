@@ -5,9 +5,10 @@ import express from "express"
 import url from "url"
 import urljoin from "url-join"
 import csrf from "csurf"
-import { hydraAdmin } from "../config"
+import { hydraAdmin, kratosAdmin } from "../config"
 import { oidcConformityMaybeFakeSession } from "./stub/oidc-cert"
 import { AcceptOAuth2ConsentRequestSession } from "@ory/hydra-client-fetch"
+import { Identity} from "@ory/kratos-client-fetch";
 
 // Sets up csrf protection
 const csrfProtection = csrf({
@@ -36,8 +37,12 @@ router.get("/", csrfProtection, (req, res, next) => {
       consentChallenge: challenge,
     })
     // This will be called if the HTTP request was successful
-    .then((consentRequest) => {
-      // If a user has granted this application the requested scope, hydra will tell us to not show the UI.
+    .then(async (consentRequest) => {
+        const identity = await kratosAdmin
+            .getIdentity({ id: String(consentRequest.subject) });
+
+        console.log(identity);
+        // If a user has granted this application the requested scope, hydra will tell us to not show the UI.
       // Any cast needed because the SDK changes are still unreleased.
       // TODO: Remove in a later version.
       if (consentRequest.skip || (consentRequest.client as any)?.skip_consent) {
@@ -47,25 +52,31 @@ router.get("/", csrfProtection, (req, res, next) => {
         // Now it's time to grant the consent request. You could also deny the request if something went terribly wrong
         return hydraAdmin
           .acceptOAuth2ConsentRequest({
-            consentChallenge: challenge,
-            acceptOAuth2ConsentRequest: {
-              // We can grant all scopes that have been requested - hydra already checked for us that no additional scopes
-              // are requested accidentally.
-              grant_scope: consentRequest.requested_scope,
+              consentChallenge: challenge,
+              acceptOAuth2ConsentRequest: {
+                  // We can grant all scopes that have been requested - hydra already checked for us that no additional scopes
+                  // are requested accidentally.
+                  grant_scope: consentRequest.requested_scope,
 
-              // ORY Hydra checks if requested audiences are allowed by the client, so we can simply echo this.
-              grant_access_token_audience:
-                consentRequest.requested_access_token_audience,
+                  // ORY Hydra checks if requested audiences are allowed by the client, so we can simply echo this.
+                  grant_access_token_audience: consentRequest.requested_access_token_audience,
 
-              // The session allows us to set session data for id and access tokens
-              session: {
-                // This data will be available when introspecting the token. Try to avoid sensitive information here,
-                // unless you limit who can introspect tokens.
-                // accessToken: { foo: 'bar' },
-                // This data will be available in the ID token.
-                // idToken: { baz: 'bar' },
+                  // The session allows us to set session data for id and access tokens
+                  session: {
+                      // This data will be available when introspecting the token. Try to avoid sensitive information here,
+                      // unless you limit who can introspect tokens.
+                      // accessToken: { foo: 'bar' },
+                      // This data will be available in the ID token.
+                      id_token: {
+                          // email scope
+                          email: String(identity.traits.email),
+                          email_verified: false,
+                          given_name: String(identity.traits.name.first),
+                          family_name: String(identity.traits.name.last),
+                          name: String(identity.traits.name.first) + " " + String(identity.traits.name.last),
+                      }
+                  },
               },
-            },
           })
           .then(({ redirect_to }) => {
             // All we need to do now is to redirect the user back to hydra!
@@ -93,6 +104,8 @@ router.get("/", csrfProtection, (req, res, next) => {
 router.post("/", csrfProtection, (req, res, next) => {
   // The challenge is now a hidden input field, so let's take it from the request body instead
   const challenge = req.body.challenge
+
+    console.log("POSTING")
 
   // Let's see if the user decided to accept or reject the consent request..
   if (req.body.submit === "Deny access") {
@@ -131,16 +144,16 @@ router.post("/", csrfProtection, (req, res, next) => {
 
     // This data will be available in the ID token.
     id_token: {
-      // baz: 'bar'
+       asdf: 'asdf'
     },
   }
 
   // Here is also the place to add data to the ID or access token. For example,
   // if the scope 'profile' is added, add the family and given name to the ID Token claims:
-  // if (grantScope.indexOf('profile')) {
-  //   session.id_token.family_name = 'Doe'
-  //   session.id_token.given_name = 'John'
-  // }
+  if (grantScope.indexOf('profile')) {
+     session.id_token.family_name = 'Doe'
+     session.id_token.given_name = 'John'
+  }
 
   // Let's fetch the consent request again to be able to set `grantAccessTokenAudience` properly.
   hydraAdmin

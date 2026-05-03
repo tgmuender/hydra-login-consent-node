@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Configuration, OAuth2Api } from "@ory/hydra-client-fetch"
+import { Configuration as KratosConfiguration, IdentityApi } from "@ory/kratos-client-fetch"
 
 const baseOptions: any = {}
 
@@ -17,4 +18,12 @@ const configuration = new Configuration({
 
 const hydraAdmin = new OAuth2Api(configuration)
 
-export { hydraAdmin }
+const kratosConfiguration = new KratosConfiguration({
+  basePath: process.env.KRATOS_ADMIN_URL,
+  accessToken: process.env.ORY_API_KEY || process.env.ORY_PAT,
+  headers: baseOptions.headers,
+})
+
+const kratosAdmin = new IdentityApi(kratosConfiguration)
+
+export { hydraAdmin, kratosAdmin }

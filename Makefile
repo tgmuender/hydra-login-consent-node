@@ -1,5 +1,5 @@
 docker:  # build local docker images
-	docker build -f Dockerfile -t oryd/hydra-login-consent-node:latest .
+	docker build --platform linux/amd64 -f Dockerfile -t oryd/hydra-login-consent-node:latest-custom .
 
 format: .bin/ory node_modules  # formats the source code
 	.bin/ory dev headers copyright --type=open-source
